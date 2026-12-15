@@ -1,6 +1,7 @@
 <div align="center">
   <img src="assets/forma.png" width="92" alt="Логотип Forma">
   <h1>Forma</h1>
+  <p><strong>Русский</strong> &nbsp; · &nbsp; <a href="README.en.md">English</a></p>
   <p><strong>Локальный конвертер файлов для Windows</strong></p>
   <p>🖼️ Фото &nbsp; · &nbsp; 🎬 Видео &nbsp; · &nbsp; 🎧 Аудио &nbsp; · &nbsp; 📄 Документы &nbsp; · &nbsp; 📊 Таблицы &nbsp; · &nbsp; 📦 Архивы &nbsp; · &nbsp; 💬 Субтитры</p>
   <p><strong>100</strong> входных расширений &nbsp; / &nbsp; <strong>48</strong> форматов вывода</p>
