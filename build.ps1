@@ -1,0 +1,1 @@
+python -m PyInstaller -y -F -w --name Forma --icon forma.ico --add-data "forma.ico;." --collect-data docx --exclude-module numpy --exclude-module scipy --exclude-module pandas --exclude-module matplotlib --exclude-module tkinter --exclude-module IPython forma.py
