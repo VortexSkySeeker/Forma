@@ -1,3 +1,4 @@
+from languages import Language, notes
 from engine import groups,ext,convert,Path,sys,os
 from threading import Event
 from PySide6.QtWidgets import QApplication,QWidget,QLabel,QFrame,QVBoxLayout,QHBoxLayout,QPushButton,QComboBox,QScrollArea,QFileDialog,QMessageBox,QProgressBar
@@ -42,7 +43,7 @@ def button(text,slot,name=''):
     return b
 
 class Worker(QThread):
-    update=Signal(int,str,str)
+    update=Signal(int,str,object)
     def __init__(self,jobs,folder):
         super().__init__()
         self.jobs=jobs
@@ -54,22 +55,25 @@ class Worker(QThread):
         for i,(src,t) in enumerate(self.jobs):
             if self.stop.is_set():
                 break
-            self.update.emit(i,'Обработка…','')
+            self.update.emit(i,'running',None)
             try:
                 paths=convert(src,t,self.folder,self.stop)
                 self.success+=1
-                self.update.emit(i,'Готово  ·  '+(paths[0].name if len(paths)==1 else f'Страниц {len(paths)}'),'#79e5bc')
+                self.update.emit(i,'done',paths[0].name if len(paths)==1 else len(paths))
             except InterruptedError:
-                self.update.emit(i,'Отменено','#ffa993')
+                self.update.emit(i,'canceled',None)
                 break
             except Exception as e:
-                self.errors.append(src.name+'\n'+str(e))
-                self.update.emit(i,'Ошибка  ·  '+str(e).split('\n')[0],'#ffa993')
+                self.errors.append((src.name,str(e)))
+                self.update.emit(i,'error',str(e))
 
 class Window(QWidget):
-    def __init__(self):
+    def __init__(self,settings=None):
         super().__init__()
-        self.setWindowTitle('Forma  ·  Конвертер файлов')
+        self.t=Language(settings)
+        self.messages={}
+        self.summary=None
+        self.current=0
         self.setWindowIcon(QIcon(str(Path(__file__).with_name('forma.ico'))))
         self.resize(880,630)
         self.setMinimumSize(750,530)
@@ -91,6 +95,12 @@ class Window(QWidget):
         header.addWidget(label('●   Локально','badge'))
         header.addSpacing(8)
         header.addWidget(button('Форматы',self.formats))
+        self.language=QComboBox()
+        self.language.addItem('Русский','ru')
+        self.language.addItem('English','en')
+        self.language.setCurrentIndex(self.language.findData(self.t.code))
+        self.language.currentIndexChanged.connect(self.switch_language)
+        header.addWidget(self.language)
         root.addLayout(header)
         self.drop=QFrame(objectName='drop')
         center=QVBoxLayout(self.drop)
@@ -148,19 +158,59 @@ class Window(QWidget):
         self.go=button('Конвертировать',self.start,'primary')
         bottom.addWidget(self.go)
         root.addLayout(bottom)
+        self.static_text=[(w,w.text()) for cls in (QLabel,QPushButton) for w in self.findChildren(cls) if w.text() and w!=self.go]
         self.showpath()
         self.refresh()
+    def switch_language(self,index):
+        self.t.select(self.language.itemData(index))
+        self.translate()
+    def translate(self):
+        self.setWindowTitle('Forma  ·  '+self.t('Конвертер файлов'))
+        for widget,source in self.static_text:
+            widget.setText(self.t(source))
+        self.count.setText(self.t('Файлы  ·  {}',len(self.rows)))
+        self.all.setItemText(0,self.t('Формат для всех'))
+        self.go.setText(self.t('Отменить' if self.worker else 'Конвертировать'))
+        for p in self.rows:
+            self.render_row(p)
+        self.render_info()
+    def render_info(self):
+        if self.worker:
+            text=self.t('Остановка…') if self.worker.stop.is_set() else self.t('Обработка файла {} из {}',self.current+1,len(self.rows))
+        elif self.summary:
+            stopped,count=self.summary
+            text=(self.t('Остановлено  ·  ') if stopped else '')+self.t('Успешно обработано {} из {}',count,len(self.rows))
+        else:
+            text=self.t('Оригиналы сохранятся. Совпадающие имена получат номер.')
+        self.info.setText(text)
+    def render_row(self,p):
+        _,_,status,size=self.rows[p]
+        state,value=self.messages.get(p,('ready',None))
+        if state=='done':
+            msg=self.t('Готово  ·  Страниц {}' if isinstance(value,int) else 'Готово  ·  {}',value)
+        elif state=='error':
+            msg=self.t('Ошибка  ·  {}',self.t(value))
+        elif state=='canceled':
+            msg=self.t('Отменено')
+        elif state=='running':
+            msg=self.t('Обработка…')
+        else:
+            msg=self.t('{}  ·  {:.2f} МБ',self.t(groups[ext(p)][0]),size)
+        color={'done':'#79e5bc','error':'#ffa993','canceled':'#ffa993'}.get(state)
+        status.setStyleSheet('color:'+color if color else '')
+        status.setText(status.fontMetrics().elidedText(msg.splitlines()[0],Qt.ElideRight,305))
+        status.setToolTip(msg)
     def formats(self):
         data={}
         for s,(kind,_) in groups.items():
-            data.setdefault(kind,[]).append(s.upper())
+            data.setdefault(self.t(kind),[]).append(s.upper())
         msg='\n\n'.join(k+'  ·  '+', '.join(sorted(v)) for k,v in data.items())
-        QMessageBox.information(self,'Входные форматы',msg+'\n\nВарианты вывода зависят от файла. Видео и аудио требуют FFmpeg.\n\nДокументы и презентации передают в основном текст. Сканы без OCR. Таблицы используют значения первого листа. У анимаций и многостраничных изображений берётся первый кадр.')
+        QMessageBox.information(self,self.t('Входные форматы'),msg+'\n\n'+notes[self.t.code])
     def showpath(self):
         self.path.setText(self.path.fontMetrics().elidedText(str(self.folder),Qt.ElideMiddle,390))
         self.path.setToolTip(str(self.folder))
     def choose(self):
-        d=QFileDialog.getExistingDirectory(self,'Папка результата',str(self.folder.parent))
+        d=QFileDialog.getExistingDirectory(self,self.t('Папка результата'),str(self.folder.parent))
         if d:
             self.folder=Path(d)
             self.showpath()
@@ -169,9 +219,9 @@ class Window(QWidget):
             self.folder.mkdir(exist_ok=True,parents=True)
             os.startfile(str(self.folder))
         except OSError as e:
-            QMessageBox.warning(self,'Папка недоступна',str(e))
+            QMessageBox.warning(self,self.t('Папка недоступна'),str(e))
     def pick(self):
-        self.add(QFileDialog.getOpenFileNames(self,'Добавить файлы')[0])
+        self.add(QFileDialog.getOpenFileNames(self,self.t('Добавить файлы'))[0])
     def dragEnterEvent(self,e):
         if not self.worker and e.mimeData().hasUrls():
             e.acceptProposedAction()
@@ -210,7 +260,7 @@ class Window(QWidget):
             name.setText(name.fontMetrics().elidedText(p.name,Qt.ElideMiddle,305))
             name.setToolTip(str(p))
             desc.addWidget(name)
-            status=label(kind+f'  ·  {p.stat().st_size/1048576:.2f} МБ','muted')
+            status=label('','muted')
             desc.addWidget(status)
             h.addLayout(desc,1)
             h.addWidget(label('→','big'))
@@ -221,10 +271,10 @@ class Window(QWidget):
             h.addWidget(combo)
             h.addWidget(button('×',lambda checked=False,path=p:self.remove(path)))
             self.items.addWidget(row)
-            self.rows[p]=(row,combo,status,status.text())
+            self.rows[p]=(row,combo,status,p.stat().st_size/1048576)
         self.refresh()
         if skipped:
-            QMessageBox.information(self,'Пропущено файлов — '+str(len(skipped)),'Неподдерживаемый тип файла или папка\n\n'+'\n'.join(skipped[:8]))
+            QMessageBox.information(self,self.t('Пропущено файлов — {}',len(skipped)),self.t('Неподдерживаемый тип файла или папка')+'\n\n'+'\n'.join(skipped[:8]))
     def remove(self,p):
         self.rows.pop(p)[0].deleteLater()
         self.refresh()
@@ -239,20 +289,18 @@ class Window(QWidget):
                 combo.setCurrentText(self.all.currentText())
             self.reset_status()
     def reset_status(self):
-        for _,combo,status,initial in self.rows.values():
-            status.setText(initial)
-            status.setStyleSheet('')
-            status.setToolTip('')
+        self.messages.clear()
+        self.summary=None
+        self.current=0
         self.all.setCurrentIndex(0)
         self.bar.hide()
-        self.info.setText('Оригиналы сохранятся. Совпадающие имена получат номер.')
+        self.translate()
     def refresh(self):
         self.drop.setVisible(not self.rows)
         self.queue.setVisible(bool(self.rows))
         self.go.setEnabled(bool(self.rows))
-        self.count.setText(f'Файлы  ·  {len(self.rows)}')
         self.all.clear()
-        self.all.addItem('Формат для всех')
+        self.all.addItem('')
         if self.rows:
             common=set.intersection(*(set(groups[ext(p)][1]) for p in self.rows))
             self.all.addItems(sorted(t.upper() for t in common))
@@ -262,7 +310,7 @@ class Window(QWidget):
         if self.worker:
             self.worker.stop.set()
             self.go.setEnabled(False)
-            self.info.setText('Остановка…')
+            self.render_info()
             return
         self.reset_status()
         jobs=[(p,row[1].currentText().lower()) for p,row in self.rows.items()]
@@ -271,33 +319,35 @@ class Window(QWidget):
         self.worker.finished.connect(self.done)
         self.queue.setEnabled(False)
         self.change.setEnabled(False)
-        self.go.setText('Отменить')
+        self.go.setText(self.t('Отменить'))
+        self.render_info()
         self.bar.show()
         self.bar.setRange(0,0)
         self.worker.start()
-    def progress(self,i,msg,color):
-        status=list(self.rows.values())[i][2]
-        status.setText(status.fontMetrics().elidedText(msg,Qt.ElideRight,305))
-        status.setToolTip(msg)
-        if color:
-            status.setStyleSheet('color:'+color)
+    def progress(self,i,state,value):
+        self.current=i
+        p=list(self.rows)[i]
+        self.messages[p]=(state,value)
+        self.render_row(p)
+        if state!='running':
             self.bar.setRange(0,len(self.rows))
             self.bar.setValue(i+1)
-        else:
-            self.info.setText(f'Обработка файла {i+1} из {len(self.rows)}')
+        self.render_info()
     def done(self):
         w=self.worker
         self.worker=None
         self.queue.setEnabled(True)
         self.change.setEnabled(True)
-        self.go.setText('Конвертировать')
+        self.go.setText(self.t('Конвертировать'))
         self.go.setEnabled(True)
-        self.info.setText(('Остановлено  ·  ' if w.stop.is_set() else '')+f'Успешно обработано {w.success} из {len(self.rows)}')
+        self.summary=(w.stop.is_set(),w.success)
+        self.render_info()
         if w.stop.is_set():
             self.bar.hide()
         w.deleteLater()
         if w.errors:
-            QMessageBox.warning(self,'Ошибка конвертации','\n\n'.join(w.errors[:5])[:1700])
+            details='\n\n'.join(name+'\n'+self.t(message) for name,message in w.errors[:5])
+            QMessageBox.warning(self,self.t('Ошибка конвертации'),details[:1700])
     def closeEvent(self,event):
         if self.worker:
             self.worker.stop.set()
@@ -322,4 +372,3 @@ if __name__=='__main__':
     window.show()
     window.add(sys.argv[1:])
     sys.exit(app.exec())
-

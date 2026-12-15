@@ -8,15 +8,17 @@
   <p><a href="https://github.com/VortexSkySeeker/Forma/releases/latest"><strong>Download for Windows x64</strong></a> &nbsp; · &nbsp; <a href="#formats">Formats</a> &nbsp; · &nbsp; <a href="#build">Build from source</a></p>
 </div>
 
-![Forma showing four files in the queue, each with a different output format](assets/preview.png)
+![Forma showing four files in the queue, each with a different output format](assets/preview-en.png)
 
 ## 🚀 Quick start
 
-1. Download `Forma.exe` from the [latest release](https://github.com/VortexSkySeeker/Forma/releases/latest) and run it. You don’t need Python to use the app.
-2. Drag files into the window. Choose an output format for each file or use **Формат для всех** (Format for all) when the files share an output format.
-3. Choose a destination folder and click **Конвертировать** (Convert). By default, Forma saves the results in **Downloads → Forma**.
+Use the menu in the upper-right corner to switch between **English** and **Русский**. Forma remembers your choice. Switching languages keeps your queue and selected formats intact.
 
-The app interface is in Russian. Forma processes files on your computer and keeps the originals intact. If a filename is already taken, Forma adds a number, such as `Coast (2).jpg`.
+1. Download `Forma.exe` from the [latest release](https://github.com/VortexSkySeeker/Forma/releases/latest) and run it. You don’t need Python to use the app.
+2. Drag files into the window. Choose an output format for each file or use **Format for all** when the files share an output format.
+3. Choose a destination folder and click **Convert**. By default, Forma saves the results in **Downloads → Forma**.
+
+Forma processes files on your computer and keeps the originals intact. If a filename is already taken, Forma adds a number, such as `Coast (2).jpg`.
 
 > [!IMPORTANT]
 > Audio and video conversion requires **FFmpeg**. Place `ffmpeg.exe` next to `Forma.exe` or add its folder to `PATH`. All other conversions work without FFmpeg.
@@ -34,7 +36,7 @@ The app interface is in Russian. Forma processes files on your computer and keep
 | 📦 Archives | ZIP → TAR.GZ, TAR.XZ → ZIP | Repacking discards permissions and timestamps |
 | 💬 Subtitles | SRT → VTT, ASS → TXT | TXT output contains dialogue without timestamps |
 
-Click **Форматы** (Formats) to see all supported input extensions. Output options depend on the input file. Extracting text may change the document layout. Scanned PDFs require a separate OCR tool to extract text.
+Click **Formats** to see all supported input extensions. Output options depend on the input file. Extracting text may change the document layout. Scanned PDFs require a separate OCR tool to extract text.
 
 ## ⌨️ Command line
 
@@ -63,12 +65,14 @@ Close the app, then run the tests and build `dist\Forma.exe`. The conversion tes
 ```powershell
 python tests.py
 python check.py
+python test_languages.py
 .\build.ps1
 ```
 
 | File | Purpose |
 | --- | --- |
 | [forma.py](forma.py) | PySide6 interface, conversion queue, and command line |
+| [languages.py](languages.py) | Interface translations and saved language preference |
 | [engine.py](engine.py) | Supported formats and conversion logic |
 | [tests.py](tests.py) | 66 conversion scenarios |
 | [check.py](check.py) | Batch processing and duplicate filename checks |
